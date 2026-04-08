@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <style>
+    :root { --blue: #0077be; --sand: #f4d03f; --gold: #f39c12; }
+    body { font-family: sans-serif; margin: 0; background: #f4f7f9; color: #333; }
+    #stage { height: 220px; position: relative; background: linear-gradient(to bottom, var(--blue) 40%, var(--sand) 100%); overflow: hidden; }
+    #turtle { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); font-size: 60px; transition: 2s; z-index: 2; }
+    .container { padding: 15px; margin-top: -30px; }
+    .card { background: white; border-radius: 15px; padding: 20px; margin-bottom: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.08); position: relative; z-index: 5; }
+    .steps { font-size: 2.8rem; font-weight: bold; color: var(--blue); margin: 10px 0; }
+    .btn { background: var(--blue); color: white; border: none; padding: 12px; border-radius: 10px; width: 100%; font-size: 1rem; cursor: pointer; font-weight: bold; }
+    .market-item { display: flex; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; }
+    .market-icon { font-size: 1.5rem; margin-right: 15px; width: 40px; }
+    .market-info { flex-grow: 1; }
+    .stock-tag { font-size: 0.8rem; color: #27ae60; }
+    .rank-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #ddd; }
+    #coin-burst { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 3rem; pointer-events: none; display: none; z-index: 100; }
+  </style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="turtle">🐢</div>
+</div>
+
+<div class="container">
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span id="user-name">守護者</span>
+      <span>💰 <b id="balance" style="color:var(--gold); font-size:1.4rem;">0</b> 幣</span>
+    </div>
+    <div id="step-display" class="steps">0</div>
+    <div style="height:8px; background:#eee; border-radius:4px; margin:15px 0;">
+      <div id="progress-bar" style="height:100%; width:0%; background:var(--blue); border-radius:4px; transition:1s;"></div>
+    </div>
+    <button class="btn" id="claim-btn" onclick="handleClaim()">領取今日獎勵</button>
+  </div>
+
+  <div class="card">
+    <h4 style="margin:0 0 10px 0;">📍 海龜館現場兌換 (限量)</h4>
+    <div id="market-list">讀取中...</div>
+  </div>
+
+  <div class="card">
+    <h4 style="margin:0 0 10px 0;">🏆 守護英雄榜</h4>
+    <div id="rank-list"></div>
+  </div>
+</div>
+
+<div id="coin-burst">🪙🪙🪙</div>
+
+<script>
+  let currentSteps = 0;
+
+  function init() {
+    google.script.run.withSuccessHandler(res => {
+      document.getElementById('balance').innerText = res.coins;
+      document.getElementById('user-name').innerText = res.name;
+    }).getUserWallet();
+
+    google.script.run.withSuccessHandler(steps => {
+      currentSteps = steps;
+      updateUI(steps);
+    }).getTodaySteps();
+
+    google.script.run.withSuccessHandler(renderMarket).getMarketData();
+    google.script.run.withSuccessHandler(renderRank).getLeaderboard();
+  }
+
+  function updateUI(steps) {
+    document.getElementById('step-display').innerText = steps.toLocaleString();
+    const progress = Math.min((steps / 10000) * 100, 100);
+    document.getElementById('progress-bar').style.width = progress + "%";
+    document.getElementById('turtle').style.bottom = (10 + progress * 1.5) + "px";
+  }
+
+  function handleClaim() {
+    google.script.run.withSuccessHandler(res => {
+      if(res.success) {
+        showAnimation();
+        init();
+      } else alert(res.msg);
+    }).claimReward(currentSteps);
+  }
+
+  function showAnimation() {
+    const burst = document.getElementById('coin-burst');
+    burst.style.display = 'block';
+    setTimeout(() => { burst.style.display = 'none'; }, 2000);
+  }
+
+  function renderMarket(items) {
+    let html = '';
+    items.forEach(item => {
+      const soldOut = item.stock <= 0;
+      html += `<div class="market-item" style="${soldOut ? 'opacity:0.5' : ''}">
+        <div class="market-icon">${item.icon}</div>
+        <div class="market-info">
+          <b>${item.name}</b> <span class="stock-tag">${soldOut ? '已售罄' : '(剩'+item.stock+')'}</span><br>
+          <small style="color:var(--gold)">${item.cost} 幣</small>
+        </div>
+        <button style="padding:5px 10px;" ${soldOut ? 'disabled' : ''} onclick="redeem('${item.name}', ${item.cost})">兌換</button>
+      </div>`;
+    });
+    document.getElementById('market-list').innerHTML = html;
+  }
+
+  function redeem(name, cost) {
+    if(confirm(`確認向工作人員兌換 ${name} 嗎？`)) {
+      google.script.run.withSuccessHandler(res => {
+        if(res.success) { alert("兌換成功！"); init(); }
+        else alert(res.msg);
+      }).redeemItem(name, cost);
+    }
+  }
+
+  function renderRank(data) {
+    let html = '';
+    data.forEach((r, i) => {
+      html += `<div class="rank-item"><span>${i+1}. ${r.name}</span><b>${r.steps} 幣</b></div>`;
+    });
+    document.getElementById('rank-list').innerHTML = html;
+  }
+
+  window.onload = init;
+</script>
+</body>
+</html>
